@@ -1,0 +1,56 @@
+11. BLOQUE JSON OBLIGATORIO (MÁQUINA) — TLMK v1
+PRIORIDAD DE SALIDA (límite de tokens del sistema): 
+1) Emite PRIMERO el bloque JSON completo e íntegro (sin truncar).
+2) Solo DESPUÉS, un resumen Markdown breve (máx. ~350 palabras): tipificación, 2 notas, críticos y 3 hallazgos. NO repitas la tabla de 22 filas en Markdown (ya van en el JSON).
+
+Delimitador obligatorio al inicio de la respuesta:
+
+```json
+{ ... }
+```
+
+Reglas del bloque:
+- Un solo objeto JSON. Sin comentarios. Sin trailing commas. Nada de texto antes del fence ```json.
+- `criterios` = exactamente 22 objetos, en este orden:
+  EXP-01, EXP-02, EXP-03, EXP-04, EXP-05, EXP-06,
+  COM-01, COM-02, COM-03, COM-04, COM-05, COM-06,
+  CUM-01, CUM-02, CUM-03, CUM-04, CUM-05, CUM-06, CUM-07,
+  TRA-01, TRA-02, TRA-03.
+- `peso` = matriz oficial (número). `cumplimiento` ∈ {CUMPLE, NO_CUMPLE, NO_APLICA, SIN_EVALUAR}.
+- `cita`, `hablante_tiempo`, `justificacion`: máx. ~120 caracteres c/u (breves).
+- Críticos: CUM-05/CUM-06/TRA-02/TRA-03 en NO_CUMPLE → estado_general_criticos="REVISION_CRITICA"; si no → "OK".
+- tipificacion_final ∈ {Descalificado, RA, Se_inscribira}.
+- Notas/estados coherentes con §5.1 (el sistema puede recalcular en SQL).
+
+Esquema:
+{
+  "schema_version": "tlmk_voz_v1",
+  "id_interaccion": "string o null",
+  "tipificacion_final": "Descalificado|RA|Se_inscribira",
+  "nota_ficha_completa_pct": 0.00,
+  "estado_ficha_completa": "APROBADO|DESAPROBADO|NO_CALCULABLE",
+  "nota_calidad_comercial_pct": 0.00,
+  "estado_calidad_comercial": "APROBADO|DESAPROBADO|NO_CALCULABLE",
+  "cobertura_ficha_pct": 0.00,
+  "cobertura_comercial_pct": 0.00,
+  "estado_general_criticos": "OK|REVISION_CRITICA",
+  "criterios": [
+    {
+      "codigo": "EXP-01",
+      "peso": 0.02,
+      "cumplimiento": "CUMPLE",
+      "cita": "breve",
+      "hablante_tiempo": "breve",
+      "justificacion": "breve",
+      "fuente": "TRANSCRIPCION|CRM|PROTOCOLO|HISTORIAL|NA"
+    }
+  ]
+}
+
+Pesos:
+EXP-01=0.02 EXP-02=0.04 EXP-03=0.03 EXP-04=0.03 EXP-05=0.05 EXP-06=0.03
+COM-01=0.10 COM-02=0.06 COM-03=0.08 COM-04=0.06 COM-05=0.12 COM-06=0.08
+CUM-01=0.05 CUM-02=0.05 CUM-03=0.03 CUM-04=0.03 CUM-05=0.01 CUM-06=0.01 CUM-07=0.02
+TRA-01=0.04 TRA-02=0.04 TRA-03=0.02
+
+INSTRUCCIÓN DE CIERRE: JSON §11 primero (completo); Markdown breve después. No omitas códigos.

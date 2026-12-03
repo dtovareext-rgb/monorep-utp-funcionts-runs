@@ -1,3 +1,23 @@
+-- =============================================================================
+-- SP: Genesys Speech Analytics — Gen IA + hist raw/prd (legacy prospección)
+-- Dataset: raw_genesys_audios | Location: US
+--
+-- Tramo 2: SONDEO = NA si tipif/cola RA; NA si componentes todos NA.
+--
+-- Deploy:
+--   bq query --use_legacy_sql=false --location=US \
+--     --project_id=prd-utpbi-data-operation \
+--     < sp_utpbi_do_ia_speech.sql
+--
+-- CALL:
+--   CALL `prd-utpbi-data-operation.raw_genesys_audios.sp_utpbi_do_ia_speech`(
+--     DATE '2026-03-01'
+--   );
+-- =============================================================================
+
+CREATE OR REPLACE PROCEDURE `prd-utpbi-data-operation.raw_genesys_audios.sp_utpbi_do_ia_speech`(
+  v_fecha_proceso DATE
+)
 BEGIN
   DECLARE v_bloque_horario STRING;
   DECLARE external_table STRING;
@@ -83,7 +103,7 @@ BEGIN
           AND cmr_rango = '19-23'
       ),
       STRUCT('ml_generate_text_llm_result STRING' AS output_schema,
-      32768 AS max_output_tokens,          -- ← AUMENTAMOS el límite (Gemini 2.5 Flash lo soporta)
+      8192 AS max_output_tokens,          -- tope AI.GENERATE_TABLE (no > 8192)
       0 AS temperature)
     ) ia;
 
@@ -107,7 +127,7 @@ BEGIN
           AND cmr_rango = '<=18'
       ),
       STRUCT('ml_generate_text_llm_result STRING' AS output_schema,
-      32768 AS max_output_tokens,          -- ← AUMENTAMOS el límite (Gemini 2.5 Flash lo soporta)
+      8192 AS max_output_tokens,          -- tope AI.GENERATE_TABLE (no > 8192)
       0 AS temperature)    
     ) ia;
 
@@ -130,7 +150,7 @@ BEGIN
           AND cmr_rango = '>=24'
       ),
       STRUCT('ml_generate_text_llm_result STRING' AS output_schema,
-      32768 AS max_output_tokens,          -- ← AUMENTAMOS el límite (Gemini 2.5 Flash lo soporta)
+      8192 AS max_output_tokens,          -- tope AI.GENERATE_TABLE (no > 8192)
       0 AS temperature)     
     ) ia;
 
@@ -153,7 +173,7 @@ BEGIN
           AND cmr_rango = 'Sin Edad'
       ),
       STRUCT('ml_generate_text_llm_result STRING' AS output_schema,
-      32768 AS max_output_tokens,          -- ← AUMENTAMOS el límite (Gemini 2.5 Flash lo soporta)
+      8192 AS max_output_tokens,          -- tope AI.GENERATE_TABLE (no > 8192)
       0 AS temperature)
     ) ia;
   INSERT INTO tmp_utp_gen_ia_results
@@ -175,7 +195,7 @@ BEGIN
           AND cmr_rango = '19-23'
       ),
       STRUCT('ml_generate_text_llm_result STRING' AS output_schema,
-      32768 AS max_output_tokens,          -- ← AUMENTAMOS el límite (Gemini 2.5 Flash lo soporta)
+      8192 AS max_output_tokens,          -- tope AI.GENERATE_TABLE (no > 8192)
       0 AS temperature)
     ) ia;
  INSERT INTO tmp_utp_gen_ia_results
@@ -197,7 +217,7 @@ BEGIN
           AND cmr_rango = '<=18'
       ),
       STRUCT('ml_generate_text_llm_result STRING' AS output_schema,
-      32768 AS max_output_tokens,          -- ← AUMENTAMOS el límite (Gemini 2.5 Flash lo soporta)
+      8192 AS max_output_tokens,          -- tope AI.GENERATE_TABLE (no > 8192)
       0 AS temperature)
     ) ia;
    INSERT INTO tmp_utp_gen_ia_results
@@ -219,7 +239,7 @@ BEGIN
           AND cmr_rango = '>=24'
       ),
       STRUCT('ml_generate_text_llm_result STRING' AS output_schema,
-      32768 AS max_output_tokens,          -- ← AUMENTAMOS el límite (Gemini 2.5 Flash lo soporta)
+      8192 AS max_output_tokens,          -- tope AI.GENERATE_TABLE (no > 8192)
       0 AS temperature)
     ) ia;
 
@@ -243,7 +263,7 @@ BEGIN
           AND cmr_rango = 'Sin Edad'
       ),
       STRUCT('ml_generate_text_llm_result STRING' AS output_schema,
-      32768 AS max_output_tokens,          -- ← AUMENTAMOS el límite (Gemini 2.5 Flash lo soporta)
+      8192 AS max_output_tokens,          -- tope AI.GENERATE_TABLE (no > 8192)
       0 AS temperature)
     ) ia;
 
@@ -503,13 +523,21 @@ BEGIN
     actitud_frente_cliente_descripcion AS ACTITUD_FRENTE_AL_CLIENTE_descripcion,
   
     -- =====================================================
-    -- SONDEO
+    -- SONDEO  (Tramo 2: no penalizar en colas/tipif RA; NA si todo NA)
     -- =====================================================
     CASE
+      WHEN pr.tipificacion = 'RA'
+        OR STARTS_WITH(UPPER(IFNULL(pr.cola_nombre, '')), 'RA_')
+        OR REGEXP_CONTAINS(UPPER(IFNULL(pr.cola_nombre, '')), r'\bRA\b')
+      THEN 'NA'
       WHEN motivacion_marcacion = '0'
         OR identifica_campus_marcacion = '0'
         OR sondeo_interes_marcacion = '0'
       THEN '0'
+      WHEN IFNULL(motivacion_marcacion, 'NA') = 'NA'
+       AND IFNULL(identifica_campus_marcacion, 'NA') = 'NA'
+       AND IFNULL(sondeo_interes_marcacion, 'NA') = 'NA'
+      THEN 'NA'
       ELSE '1'
     END AS SONDEO,
   
@@ -651,7 +679,15 @@ BEGIN
     rv_numero_de_documento,
     rv_numero_de_telefono   
   FROM
-    `prd-utpbi-data-operation.adf_speech_analytics.hist_utp_gen_ia_results_process_data_raw`
-  WHERE process_date = v_fecha_proceso;
+    `prd-utpbi-data-operation.adf_speech_analytics.hist_utp_gen_ia_results_process_data_raw` AS t
+  LEFT JOIN (
+    SELECT
+      uri AS join_uri,
+      tipificacion,
+      cola_nombre
+    FROM `prd-utpbi-data-operation.raw_genesys_audios.genesys_audios_prompt_raw`
+  ) AS pr
+    ON pr.join_uri = t.uri
+  WHERE t.process_date = v_fecha_proceso;
 
 END
